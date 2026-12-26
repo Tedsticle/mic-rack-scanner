@@ -28,6 +28,21 @@ Versions up to V22.14 are described in [docs/HISTORY.md](docs/HISTORY.md).
 - "Suggest gain" in Russian, Polish, Ukrainian and Belarusian showed "%%" for the percent of clipped tiles; one sign
   now.
 
+## Unreleased (fork: Scan my rack for the Phenyx Pro PTAU-2, 25.12.2026)
+- Bands > **Scan my rack...** (Ctrl+M): one button scans 511-563 MHz and gives every channel of the rack a
+  frequency: CH 1 in 512-536 MHz, CH 2 in 537-562 MHz, for 1 to 4 receivers, with two spares per channel. A frequency
+  lies in a range the scan shows as free (unmeasured is never free), keeps 300 kHz from the ends of the tuning ranges,
+  and the set has no conflict in the intermodulation check of My frequencies, at wider spacings (carriers 600 kHz,
+  2T3O 250, 2T5O 100, 3T3O 150; when that does not fit, the spacings of My frequencies, and the result says so).
+  Own code: `wwb_scanner/rack.py`, console `tools/rack_pick.py` for a saved scan.
+- The threshold of the choice is the line of Free ranges on the graph; changed there, the choice follows. It is taken
+  from the quietest fiftieth of the scan and not from a tenth: the tuning ranges can be almost full of TV.
+- **From the scan on the graph** chooses from a saved or imported scan; **To My frequencies** puts the result on the
+  graph and into Watch.
+- Not checked on hardware (TODO-HW): the tuning limits of the PTAU-2 are the maker's published table and were not read
+  from a receiver; the spacings are choices of the program, the selectivity of the receivers was not measured; the
+  scan itself ran on the simulator of the tests only.
+
 ## Unreleased (own frequencies from WWB and WSM files, intermodulation, a list for WWB, 25.12.2026)
 - My frequencies: **From a WWB or WSM file...** reads a WWB show or workspace (.shw, .cws), a WWB coordination report
   (.csv), a WSM project (.wsm) or a "MHz name" list. Tried on the sample files of

@@ -4,7 +4,7 @@ import logging
 import os
 import re
 
-from wwb_scanner import bands, coordination, intermod, scan_summary, show_import, wwb_lists
+from wwb_scanner import bands, coordination, intermod, rack, scan_summary, show_import, wwb_lists
 from wwb_scanner.utils import atomic
 from wwb_scanner.ui.pyside.qt import QtCore, QtGui, Slot
 from wwb_scanner.ui.pyside import i18n
@@ -174,6 +174,50 @@ class ScanAids(QtCore.QObject):
             return i18n.translate_message('The list is not written: %s' % exc)
         what = '%d ranges written to %s' if kind in ('.ils', '.fxl') else '%d frequencies written to %s'
         return i18n.translate_message(what % (count, os.path.basename(path)))
+
+    # ----- Bands > Scan my rack (wwb_scanner/rack.py)
+    @Slot(result='QVariantMap')
+    def rackInfo(self):
+        """The rack the window chooses for: name, tuning ranges, what to scan."""
+        model = rack.RACKS[rack.DEFAULT]
+        lo, hi = rack.scan_span(model)
+        return dict(name=model['name'], lo=lo, hi=hi, maxUnits=model['max_units'],
+                    groups=[dict(name=g['name'], lo=g['lo'], hi=g['hi']) for g in model['groups']])
+
+    @Slot('QVariant', result='QVariant')
+    def rackThreshold(self, spectrum):
+        """None without a scan or without measured points."""
+        spectrum = _scan(spectrum)
+        if spectrum is None:
+            return None
+        return rack.threshold(*_points(spectrum))
+
+    @Slot('QVariant', int, float, result='QVariantMap')
+    def rackPick(self, spectrum, units, threshold):
+        """rows: [dict(who, group, mhz, spare)] for the big list; text: the
+        report (what Copy takes); notes: the report without the frequencies;
+        own: the same frequencies as lines of My frequencies."""
+        none = dict(rows=[], text='', notes='', own='')
+        spectrum = _scan(spectrum)
+        if spectrum is None:
+            return dict(none, notes=i18n.translate_message('Choose a scan on the graph first.'))
+        model = rack.RACKS[rack.DEFAULT]
+        units = max(1, min(int(units), model['max_units']))
+        try:
+            freqs, levels = _points(spectrum)
+            unreliable, _weak = coordination.sensitivity_marks(spectrum)
+            got = rack.pick(freqs, levels, threshold, model, units=units, unreliable=unreliable)
+            text, notes = rack.report(got, model, units=units), rack.notes(got)
+        except Exception as exc:
+            logger.exception('scan my rack')
+            return dict(none, text='Scan my rack: %s' % exc, notes='Scan my rack: %s' % exc)
+        rows = [dict(who=i18n.translate_message('Receiver %d' % p['unit']), group=p['group'],
+                     mhz='%.3f' % p['mhz'], spare=False)
+                for unit in range(1, units + 1) for p in got['picks'] if p['unit'] == unit]
+        rows += [dict(who=i18n.translate_message('Spare'), group=p['group'], mhz='%.3f' % p['mhz'], spare=True)
+                 for p in got['spares']]
+        shown = lambda lines: '\n'.join(i18n.with_units(i18n.translate_message(line)) for line in lines.split('\n'))
+        return dict(rows=rows, own=rack.own_text(got), text=shown(text), notes=shown(notes))
 
     @Slot('QVariant', result='QVariant')
     def suggestThreshold(self, spectrum):

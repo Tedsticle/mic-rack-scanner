@@ -418,6 +418,19 @@ CATALOG = {
     'Save for WWB...': 'Сохранить для WWB...',
     'Level correction for WWB, dB': 'Поправка уровня для WWB, дБ',
     'Free ranges as a WWB inclusion list (.ils), occupied and not scanned ranges as exclusions (.fxl), or single frequencies (.txt)': 'Свободные участки списком инклюзий WWB (.ils), занятые и неотсканированные — эксклюзиями (.fxl), или отдельные частоты (.txt)',
+    # Bands > Scan my rack (wwb_scanner/rack.py)
+    'Scan my rac&k...': 'Скан моей сто&йки...',
+    'Scan my rack': 'Скан моей стойки',
+    'This scan has no measured points.': 'В этом скане нет измеренных точек.',
+    'Choose a scan on the graph first.': 'Сначала выберите скан на графике.',
+    'The scan did not start: see the status line.': 'Скан не начался: см. строку состояния.',
+    'Receivers in the rack:': 'Приёмников в стойке:',
+    'Switch the microphones of the rack off before the scan.': 'Перед сканом выключите микрофоны стойки.',
+    'Scan %1-%2 MHz and choose': 'Сканировать %1-%2 МГц и подобрать',
+    'From the scan on the graph': 'Из скана на графике',
+    'Chooses from the scan that is selected on the graph, a saved or imported one too': 'Подбирает по скану, выбранному на графике, в том числе сохранённому или импортированному',
+    'To My frequencies': 'В «Мои частоты»',
+    'Replaces the list of My frequencies with these: they are drawn on the graph and can be watched': 'Заменяет список «Мои частоты» этими: они рисуются на графике, и за ними можно следить',
 }
 
 # Messages written by the program code (status line, errors, calibration texts):
@@ -863,4 +876,15 @@ MESSAGES = {
     'And %d more.': 'И ещё %1.',
     'All listed frequencies are taken as switched on at once.': 'Все частоты списка считаются включёнными одновременно.',
     '%d ranges written to %s': 'Диапазонов записано: %1, файл %2',
+    # Bands > Scan my rack (wwb_scanner/rack.py)
+    '%s, receivers: %d': '%1, приёмников: %2',
+    'Receiver %d, %s: %.3f MHz': 'Приёмник %1, %2: %3 МГц',
+    'Spare, %s: %.3f MHz': 'Запасная, %1: %2 МГц',
+    'Free in this scan: %d %% of the tuning ranges': 'Свободно в этом скане: %1 % диапазонов настройки',
+    'No free frequency in this scan for: %s': 'В этом скане нет свободной частоты для: %1',
+    'Little room: the closer spacing of My frequencies was used.': 'Мало места: взяты более тесные отступы из «Моих частот».',
+    'Narrow signal at %.3f MHz: if it is one of your microphones, switch it off and scan again.': 'Узкий сигнал на %1 МГц: если это ваш микрофон, выключите его и повторите скан.',
+    'A transmitter that was switched off during the scan is not in it: walk the microphones before the show.': 'Передатчика, выключенного во время скана, в нём нет: перед выступлением пройдите с микрофонами.',
+    'Receiver %d': 'Приёмник %1',
+    'Spare': 'Запасная',
 }

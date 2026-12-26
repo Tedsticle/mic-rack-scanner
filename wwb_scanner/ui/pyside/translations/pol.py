@@ -418,6 +418,19 @@ CATALOG = {
     'Save for WWB...': 'Zapisz dla WWB...',
     'Level correction for WWB, dB': 'Poprawka poziomu dla WWB, dB',
     'Free ranges as a WWB inclusion list (.ils), occupied and not scanned ranges as exclusions (.fxl), or single frequencies (.txt)': 'Wolne zakresy jako lista włączeń WWB (.ils), zajęte i niezeskanowane jako wykluczenia (.fxl) albo pojedyncze częstotliwości (.txt)',
+    # Bands > Scan my rack (wwb_scanner/rack.py)
+    'Scan my rac&k...': 'Skan mojego rac&ka...',
+    'Scan my rack': 'Skan mojego racka',
+    'This scan has no measured points.': 'Ten skan nie ma zmierzonych punktów.',
+    'Choose a scan on the graph first.': 'Najpierw wybierz skan na wykresie.',
+    'The scan did not start: see the status line.': 'Skan się nie rozpoczął: zobacz pasek stanu.',
+    'Receivers in the rack:': 'Odbiorników w racku:',
+    'Switch the microphones of the rack off before the scan.': 'Przed skanem wyłącz mikrofony racka.',
+    'Scan %1-%2 MHz and choose': 'Skanuj %1-%2 MHz i dobierz',
+    'From the scan on the graph': 'Ze skanu na wykresie',
+    'Chooses from the scan that is selected on the graph, a saved or imported one too': 'Dobiera ze skanu wybranego na wykresie, także zapisanego lub zaimportowanego',
+    'To My frequencies': 'Do „Moich częstotliwości”',
+    'Replaces the list of My frequencies with these: they are drawn on the graph and can be watched': 'Zastępuje listę „Moje częstotliwości” tymi: są rysowane na wykresie i można je obserwować',
 }
 
 # Messages written by the program code (status line, errors, calibration texts):
@@ -863,4 +876,15 @@ MESSAGES = {
     'And %d more.': 'I jeszcze %1.',
     'All listed frequencies are taken as switched on at once.': 'Wszystkie częstotliwości z listy przyjęto jako włączone jednocześnie.',
     '%d ranges written to %s': 'Zapisano zakresy: %1, plik %2',
+    # Bands > Scan my rack (wwb_scanner/rack.py)
+    '%s, receivers: %d': '%1, odbiorników: %2',
+    'Receiver %d, %s: %.3f MHz': 'Odbiornik %1, %2: %3 MHz',
+    'Spare, %s: %.3f MHz': 'Zapasowa, %1: %2 MHz',
+    'Free in this scan: %d %% of the tuning ranges': 'Wolne w tym skanie: %1 % zakresów strojenia',
+    'No free frequency in this scan for: %s': 'W tym skanie nie ma wolnej częstotliwości dla: %1',
+    'Little room: the closer spacing of My frequencies was used.': 'Mało miejsca: użyto ciaśniejszych odstępów z „Moich częstotliwości”.',
+    'Narrow signal at %.3f MHz: if it is one of your microphones, switch it off and scan again.': 'Wąski sygnał na %1 MHz: jeśli to twój mikrofon, wyłącz go i zeskanuj ponownie.',
+    'A transmitter that was switched off during the scan is not in it: walk the microphones before the show.': 'Nadajnika wyłączonego podczas skanu w nim nie ma: przed występem przejdź z mikrofonami po sali.',
+    'Receiver %d': 'Odbiornik %1',
+    'Spare': 'Zapasowa',
 }

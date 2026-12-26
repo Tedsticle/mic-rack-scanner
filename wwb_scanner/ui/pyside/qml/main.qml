@@ -238,6 +238,11 @@ ApplicationWindow {
                 text: qsTr("Free &ranges...")
                 onTriggered: freeDialog.open()
             }
+            Action {
+                text: qsTr("Scan my rac&k...")
+                shortcut: "Ctrl+M"
+                onTriggered: rackDialog.open()
+            }
         }
         FitMenu {
             title: qsTr("&View")
@@ -698,6 +703,23 @@ ApplicationWindow {
         uiLanguage: language.code
     }
 
+    RackDialog {
+        id: rackDialog
+        objectName: 'rackDialog'
+        aids: scanAids
+        settings: bandSettings
+        free: freeDialog
+        spectrumGraph: chartWrapper.activeSpectrum
+        scanRunning: scanControls.scanRunning
+        uiLanguage: language.code
+        // one range, as typed into the fields: the ranges left from Bands are cleared
+        onScanRequested: function(lo, hi) {
+            scanConfig.scanRanges = '';
+            scanConfig.startFreq = lo;
+            scanConfig.endFreq = hi;
+            Qt.callLater(scanControls.pressStart);
+        }
+    }
     ImportDialog {
         id: importDialog
         onImportFile: function(fileName) {
@@ -793,6 +815,7 @@ ApplicationWindow {
         property bool showRegulation: true
         property string own: ''         // own frequencies, one per line
         property string imSpacing: ''   // intermodulation spacings, JSON; '' = the program's own
+        property int rackUnits: 2       // Scan my rack: receivers in the rack
         property bool tvSynced: false   // a grid stored before the rule below follows the country once
         // the TV channel numbers follow the country ("Off" stays off)
         onCountryChanged: {
