@@ -22,6 +22,10 @@ RACKS = {
                 dict(name='CH 2', lo=537., hi=562.)),
         step_khz=25,
         max_units=4,
+        # scanned too, to see the floor of the receiver: 608-614 MHz is kept for radio astronomy in the
+        # USA and has no TV, while 512-562 MHz can be one wall of TV. # TODO-HW: that the dongle is as
+        # sensitive there as in the tuning ranges was not measured
+        floor_reference=(608., 614.),
     ),
 }
 EDGE_MHZ = 0.3
@@ -40,29 +44,43 @@ MARGIN_CAP_DB = 20.         # nor does a level further below the threshold
 SPREAD_CAP_MHZ = 4.
 CARRIER_MAX_KHZ = 300.      # a signal up to this wide may be a microphone
 LISTED_CARRIERS = 8
-FLOOR_PERCENTILE = 2.       # the quiet part of the scan: see threshold()
+FLOOR_POINTS = 10           # the floor is this many points from the quietest one: see threshold()
 SPARES = 2                  # per channel
-TRIED_PER_SLOT = 12
-NODE_BUDGET = 4000
+TRIED_PER_SLOT = 12         # best candidates tried for one frequency before the search steps back
+SEARCH_NODES = 300          # steps of one search
+ROOMY_PER_UNIT = 40         # candidates for one frequency (1 MHz of them): the channel is not narrow
+PICK_NODES = 1500           # steps of all searches of one pick(): the window waits for them
 
 
 def scan_span(rack):
-    """(lo, hi) MHz to scan for this rack."""
+    """(lo, hi) MHz around the tuning ranges of this rack."""
     return (min(g['lo'] for g in rack['groups']) - SCAN_MARGIN_MHZ,
             max(g['hi'] for g in rack['groups']) + SCAN_MARGIN_MHZ)
 
 
+def scan_ranges(rack):
+    """[(lo, hi)] MHz to scan for this rack: the tuning ranges and the quiet reference range."""
+    ranges = [scan_span(rack)]
+    if rack.get('floor_reference'):
+        ranges.append(tuple(rack['floor_reference']))
+    return ranges
+
+
 def threshold(freqs, levels):
     """The threshold for pick(), None without measured points: MARGIN_DB of
-    coordination.py above the quietest fiftieth of the scan. Free ranges takes a
-    tenth of the scan as quiet; the tuning ranges of a rack can be almost full
-    of TV, and then that threshold lies above the TV signals and everything
-    looks free. With less than a fiftieth quiet this one is too high as well:
-    the line on the graph shows it."""
+    coordination.py above the floor, and the floor is the FLOOR_POINTS-th
+    quietest point of the scan. Free ranges takes a tenth of the scan as quiet;
+    the tuning ranges of a rack can be almost full of TV, and then that
+    threshold lies above the TV signals and everything looks free. Here 250 kHz
+    of floor anywhere in the scan are enough, and scan_ranges() adds a range
+    that has no TV. A scan that shows the floor nowhere still gets a threshold
+    above its signals: the line on the graph shows it."""
     f, y, have = coordination._arrays(freqs, levels)
     if not have.any():
         return None
-    return float(round(2. * (np.percentile(y[have], FLOOR_PERCENTILE) + coordination.MARGIN_DB)) / 2.)
+    low = np.sort(y[have])
+    floor = low[min(FLOOR_POINTS, low.size) - 1]
+    return float(round(2. * (floor + coordination.MARGIN_DB)) / 2.)
 
 
 def _free_percent(free, groups):
@@ -106,12 +124,41 @@ def conflict(hz, width):
     return False
 
 
+def _fits(cand, chosen, width):
+    """Mask over ``cand`` (Hz, an int64 array): True where the frequency can
+    join ``chosen`` (Hz, itself without a conflict) and conflict() stays
+    False. The same rules as conflict(), for many candidates at once."""
+    ok = np.ones(cand.size, dtype=bool)
+    for s in chosen:
+        ok &= np.abs(cand - s) >= max(width['ch_ch'], 1)
+    for kind, m in intermod.ORDERS:
+        w = width[kind]
+        if not w:
+            continue
+        for a in chosen:
+            first, second = m * cand - (m - 1) * a, m * a - (m - 1) * cand     # the candidate as a source
+            for v in chosen:
+                if v != a:
+                    ok &= np.abs(cand - (m * a - (m - 1) * v)) >= w            # as the victim of a and v
+                    ok &= (np.abs(v - first) >= w) & (np.abs(v - second) >= w)
+    w = width['imd_3t3o']
+    if w:                               # a + b - v on the candidate; the candidate as a source is the same sum
+        for i, a in enumerate(chosen):
+            for b in chosen[i + 1:]:
+                for v in chosen:
+                    if v != a and v != b:
+                        ok &= np.abs(cand - (a + b - v)) >= w
+    return ok
+
+
 def _candidates(f, y, have, free, group, step_khz, threshold):
-    """[dict(hz, mhz, base)] of one channel: every frequency of its tuning grid
-    whose channel lies in a free range. ``base``: up to 10 for the room to the
-    nearest edge of that range and up to 10 for the level below the threshold."""
+    """dict(hz, mhz, base, centre) of one channel, arrays in the order of the
+    frequency: every frequency of its tuning grid whose channel lies in a free
+    range, was measured in all its points and stays under the threshold.
+    ``base``: up to 10 for the room to the nearest edge of that range and up
+    to 10 for the level below the threshold."""
     half = coordination.OWN_HALF_WIDTH_MHZ
-    out = []
+    hz, base, centre = [], [], []
     for r in free:
         lo = max(r['lo'] + half, group['lo'] + EDGE_MHZ)
         hi = min(r['hi'] - half, group['hi'] - EDGE_MHZ)
@@ -119,54 +166,80 @@ def _candidates(f, y, have, free, group, step_khz, threshold):
         last = int(np.floor(hi * 1000. / step_khz + 1e-3))
         for k in range(first, last + 1):
             mhz = k * step_khz / 1000.
-            near = have & (f >= mhz - half - 1e-6) & (f <= mhz + half + 1e-6)
-            if not near.any():
+            a = int(np.searchsorted(f, mhz - half - 1e-6, side='left'))
+            b = int(np.searchsorted(f, mhz + half + 1e-6, side='right'))
+            if b <= a or not have[a:b].all():
+                continue
+            margin = threshold - float(y[a:b].max())
+            if margin <= 0.:            # a second row of one frequency can lie over a free range
                 continue
             clear = min(mhz - r['lo'], r['hi'] - mhz) * 1000.
-            margin = threshold - float(y[near].max())
-            base = (10. * min(clear, CLEAR_CAP_KHZ) / CLEAR_CAP_KHZ
-                    + 10. * min(max(margin, 0.), MARGIN_CAP_DB) / MARGIN_CAP_DB)
-            out.append(dict(hz=k * step_khz * 1000, mhz=round(mhz, 4), base=base,
-                            centre=abs(mhz - (r['lo'] + r['hi']) / 2.)))
-    return out
+            hz.append(k * step_khz * 1000)
+            base.append(10. * min(clear, CLEAR_CAP_KHZ) / CLEAR_CAP_KHZ
+                        + 10. * min(margin, MARGIN_CAP_DB) / MARGIN_CAP_DB)
+            centre.append(abs(mhz - (r['lo'] + r['hi']) / 2.))
+    order = np.argsort(np.asarray(hz, dtype=np.int64), kind='stable')
+    hz = np.asarray(hz, dtype=np.int64)[order]
+    return dict(hz=hz, mhz=np.round(hz / 1e6, 4), base=np.asarray(base)[order],
+                centre=np.round(np.asarray(centre)[order], 4))
 
 
-def _ordered(cands, chosen):
-    """Best first: room and level, then away from what is chosen already, then
-    the middle of its free range."""
-    def key(c):
-        away = min([abs(c['hz'] - h) for h in chosen] or [SPREAD_CAP_MHZ * 1e6]) / 1e6
-        return (-round(c['base'] + 5. * min(away, SPREAD_CAP_MHZ) / SPREAD_CAP_MHZ, 3),
-                round(c['centre'], 4), c['mhz'])
-    return sorted(cands, key=key)
+def _best_first(c, chosen, ok):
+    """Indexes of the candidates ``ok``: room and level, then away from what
+    is chosen already, then the middle of its free range."""
+    ix = np.flatnonzero(ok)
+    if not ix.size:
+        return ix
+    away = np.full(ix.size, SPREAD_CAP_MHZ)
+    if chosen:
+        away = np.abs(c['hz'][ix][:, None] - np.asarray(chosen, dtype=np.int64)[None, :]).min(axis=1) / 1e6
+    score = np.round(c['base'][ix] + 5. * np.minimum(away, SPREAD_CAP_MHZ) / SPREAD_CAP_MHZ, 3)
+    return ix[np.lexsort((c['mhz'][ix], c['centre'][ix], -score))]
 
 
-def _search(cands, slots, width, skips):
-    """The frequencies of ``slots`` (group indexes) with at most ``skips`` of
-    them left empty, or None. [(slot index, candidate)]."""
-    budget = [NODE_BUDGET]
+def _search(cands, counts, width, mode, budget):
+    """[(group, index of the candidate)] with counts[g] frequencies in every
+    group, or None. ``mode`` 'best': the best candidates first (the usual
+    case, a few steps). 'up' and 'down': a channel with few candidates is
+    filled in the order of the frequency, packed to one end of its free ranges:
+    what finds room where a channel has only a narrow hole. ``budget``: [steps left] of the whole pick()."""
+    order = sorted(range(len(cands)), key=lambda g: (cands[g]['hz'].size, g))       # the scarce channel first
+    slots = [g for g in order for _ in range(counts[g])]
+    left = [min(SEARCH_NODES, budget[0])]
 
-    def step(at, chosen, used, left):
+    def step(at, chosen, last):
         if at == len(slots):
             return []
-        if budget[0] <= 0:
+        if left[0] <= 0:
             return None
+        left[0] -= 1
         budget[0] -= 1
-        tried = 0
-        for c in _ordered(cands[slots[at]], chosen):
-            if c['hz'] in used or conflict(chosen + [c['hz']], width):
-                continue
-            rest = step(at + 1, chosen + [c['hz']], used | {c['hz']}, left)
+        g = slots[at]
+        c = cands[g]
+        ok = _fits(c['hz'], chosen, width)
+        if mode == 'best' or c['hz'].size >= ROOMY_PER_UNIT * counts[g]:
+            tries = _best_first(c, chosen, ok)[:TRIED_PER_SLOT]
+        else:
+            if at and slots[at - 1] == g:           # one order inside a channel: no set is tried twice
+                ok &= (c['hz'] > last) if mode == 'up' else (c['hz'] < last)
+            tries = np.flatnonzero(ok)
+            if mode == 'down':
+                tries = tries[::-1]
+        for i in tries:
+            rest = step(at + 1, chosen + [int(c['hz'][i])], int(c['hz'][i]))
             if rest is not None:
-                return [(at, c)] + rest
-            tried += 1
-            if tried >= TRIED_PER_SLOT:
-                break
-        if left > 0:
-            return step(at + 1, chosen, used, left - 1)
+                return [(g, int(i))] + rest
         return None
 
-    return step(0, [], frozenset(), skips)
+    return step(0, [], 0)
+
+
+def _room(c, units, width, budget):
+    """How many frequencies (up to ``units``) one channel holds by itself."""
+    for count in range(min(units, int(c['hz'].size)), 0, -1):
+        if _search([c], [count], width, 'up', budget) is not None:
+            return count
+    return 0
 
 
 def carriers(freqs, levels, threshold, rack):
@@ -193,46 +266,62 @@ def pick(freqs, levels, threshold, rack, units=2, unreliable=(), spares=SPARES):
 
     ``units`` receivers: every channel (group) of the rack gets that many
     frequencies; ``spares`` more per channel fit the whole set (all of them
-    together), so that any can replace a frequency that turns out bad. ``missing``: what the scan has no
-    room for. ``tight``: the wide spacing did not fit, the one of My frequencies
-    was used."""
+    together), so that any can replace a frequency that turns out bad.
+    ``missing``: what the scan has no room for. ``tight``: the wide spacing did
+    not fit, the one of My frequencies was used. ``threshold`` None (a scan
+    without measured points): nothing is free."""
     f, y, have = coordination._arrays(freqs, levels)
     groups = rack['groups']
     units = max(1, min(int(units), rack.get('max_units', 4)))
-    free = coordination.free_ranges(f, y, threshold, 2. * coordination.OWN_HALF_WIDTH_MHZ,
-                                    unreliable)['free'] if f.size else []
+    free = []
+    if f.size and threshold is not None:
+        free = coordination.free_ranges(f, y, threshold, 2. * coordination.OWN_HALF_WIDTH_MHZ,
+                                        unreliable)['free']
     cands = [_candidates(f, y, have, free, g, rack['step_khz'], threshold) for g in groups]
-    slots = [g for _ in range(units) for g in range(len(groups))]
-    found, spacing, tight = None, WIDE_SPACING, False
-    for skips in range(len(slots) + 1):
-        for tight, spacing in ((False, WIDE_SPACING), (True, intermod.DEFAULT_SPACING)):
-            width = dict((k, int(spacing.get(k, 0)) * 1000) for k in intermod.KEYS)
-            found = _search(cands, slots, width, skips)
+    widths = [(tight, spacing, dict((k, int(spacing.get(k, 0)) * 1000) for k in intermod.KEYS))
+              for tight, spacing in ((False, WIDE_SPACING), (True, intermod.DEFAULT_SPACING))]
+    budget = [PICK_NODES]
+    room = [[_room(c, units, width, budget) for c in cands] for _, _, width in widths]
+    counts = list(room[1])              # the closer spacing holds at least what the wide one does
+    found, tight, spacing, width = None, False, WIDE_SPACING, widths[0][2]
+    while found is None and sum(counts):
+        for n, (tight, spacing, width) in enumerate(widths):
+            if any(want > has for want, has in zip(counts, room[n])):
+                continue
+            for mode in ('best', 'up', 'down'):
+                found = _search(cands, counts, width, mode, budget)
+                if found is not None:
+                    break
             if found is not None:
                 break
-        if found is not None:
-            break
-    found = found or []
-    chosen = [c['hz'] for _, c in found]
+        if found is None:               # the channels do not fit together: one frequency less
+            most = max(counts)
+            counts[max(g for g in range(len(counts)) if counts[g] == most)] -= 1
+    chosen, kept = [], []
+    for g, i in found or []:            # conflict() has the last word, frequency by frequency
+        hz = int(cands[g]['hz'][i])
+        if not conflict(chosen + [hz], width):
+            chosen.append(hz)
+            kept.append((g, i))
     picks, missing = [], []
     for g, group in enumerate(groups):
-        mine = sorted(c['mhz'] for at, c in found if slots[at] == g)
+        mine = sorted(float(cands[g]['mhz'][i]) for at, i in kept if at == g)
         picks += [dict(mhz=m, group=group['name'], unit=n + 1) for n, m in enumerate(mine)]
         if len(mine) < units:
             missing.append((group['name'], units - len(mine)))
     extra = []
-    for _ in range(max(0, int(spares))):
+    for _ in range(max(0, int(spares)) if picks else 0):
         for g, group in enumerate(groups):
-            for c in _ordered(cands[g], chosen):
-                if c['hz'] not in chosen and not conflict(chosen + [c['hz']], width):
-                    chosen.append(c['hz'])
-                    extra.append(dict(mhz=c['mhz'], group=group['name']))
-                    break
+            c = cands[g]
+            for i in _best_first(c, chosen, _fits(c['hz'], chosen, width))[:1]:
+                if not conflict(chosen + [int(c['hz'][i])], width):
+                    chosen.append(int(c['hz'][i]))
+                    extra.append(dict(mhz=float(c['mhz'][i]), group=group['name']))
     names = [g['name'] for g in groups]
     extra.sort(key=lambda p: names.index(p['group']))      # by channel, the better spare first
     return dict(picks=picks, spares=extra, missing=missing, spacing=dict(spacing),
-                tight=bool(tight and picks), carriers=carriers(f, y, threshold, rack),
-                free_percent=_free_percent(free, groups))
+                tight=bool(tight and picks), free_percent=_free_percent(free, groups),
+                carriers=carriers(f, y, threshold, rack) if threshold is not None else [])
 
 
 def own_text(got):
@@ -264,6 +353,7 @@ def notes(got):
 
 def report(got, rack, units=2):
     """The text of a result of pick(), one fact a line (translated line by line)."""
+    units = max(1, min(int(units), rack.get('max_units', 4)))
     lines = ['%s, receivers: %d' % (rack['name'], units)]
     for unit in range(1, units + 1):
         for p in got['picks']:

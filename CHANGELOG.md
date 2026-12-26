@@ -35,13 +35,17 @@ Versions up to V22.14 are described in [docs/HISTORY.md](docs/HISTORY.md).
   and the set has no conflict in the intermodulation check of My frequencies, at wider spacings (carriers 600 kHz,
   2T3O 250, 2T5O 100, 3T3O 150; when that does not fit, the spacings of My frequencies, and the result says so).
   Own code: `wwb_scanner/rack.py`, console `tools/rack_pick.py` for a saved scan.
-- The threshold of the choice is the line of Free ranges on the graph; changed there, the choice follows. It is taken
-  from the quietest fiftieth of the scan and not from a tenth: the tuning ranges can be almost full of TV.
+- The threshold of the choice is the line of Free ranges on the graph; changed there, the choice follows. It is
+  10 dB above the tenth quietest point of the scan and not above its quietest tenth: the tuning ranges can be almost
+  full of TV. For the same reason the button also scans 608-614 MHz (radio astronomy in the USA, no TV).
+- A channel with only a narrow hole is filled from the edge of the hole, so that the hole holds what it can; the
+  other channels keep their best places. The set that is shown has passed the plain intermodulation check once more.
 - **From the scan on the graph** chooses from a saved or imported scan; **To My frequencies** puts the result on the
   graph and into Watch.
 - Not checked on hardware (TODO-HW): the tuning limits of the PTAU-2 are the maker's published table and were not read
   from a receiver; the spacings are choices of the program, the selectivity of the receivers was not measured; the
-  scan itself ran on the simulator of the tests only.
+  sensitivity of the dongle at 608-614 MHz against the tuning ranges was not measured; the scan itself ran on the
+  simulator of the tests only.
 
 ## Unreleased (own frequencies from WWB and WSM files, intermodulation, a list for WWB, 25.12.2026)
 - My frequencies: **From a WWB or WSM file...** reads a WWB show or workspace (.shw, .cws), a WWB coordination report

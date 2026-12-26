@@ -11,7 +11,8 @@ Everything else in the program is unchanged, including export to Wireless Workbe
 1. Put the rack where it will live for the show. Plug the dongle into the laptop.
 2. **Switch the microphones of the rack off.** A microphone that is on looks like an occupied frequency.
 3. Open the program, press **Ctrl+M**, set how many receivers are in the rack (1 to 4).
-4. Press **Scan 511-563 MHz and choose**. The scan takes well under a minute.
+4. Press **Scan 511-563 MHz and choose**. The scan takes well under a minute. It also scans 608-614 MHz,
+   a range with no TV in the USA, to see how quiet "quiet" is in this room.
 5. Dial the big numbers into the receivers with the Tune function, then sync the microphones.
 6. Walk the stage with the microphones on before the show. The scan only knows what was on the air while it ran.
 
@@ -39,6 +40,11 @@ numbers on the graph are the local ones.
   3T3O 150 kHz. When the room has no space for that, it uses the program's closer spacing (350 / 200 / 100)
   and says "Little room".
 - Among what fits, it prefers room around the frequency, then a low level, then distance from the other choices.
+  A channel with only a narrow hole is packed to the edge of the hole instead, so that everything fits.
+- "Free" means under the threshold, and the threshold is 10 dB above the quietest
+  part of the scan. 250 kHz of empty spectrum anywhere in the scan are enough to find it; the 608-614 MHz range
+  is scanned for that. A scan that is one wall of signals from end to end has no floor to find: then the line
+  on the graph sits above the signals, and it has to be set by hand (**Edit**).
 
 ## Install on Windows (until there is a packaged build)
 
@@ -73,6 +79,7 @@ Nothing here has run with a real dongle or a real PTAU-2.
   1000 steps of 25 kHz per channel, which is 25 MHz and not 24, so one of the numbers is off. Read the lowest
   and highest frequency of each channel from the receiver and correct `RACKS` in `wwb_scanner/rack.py`.
 - The spacings are this program's choices. The selectivity of the receivers was never measured.
+- That the dongle is as sensitive at 608-614 MHz as in the tuning ranges was not measured.
 - The scan was tested with the simulated dongle of the test suite and with saved scan files.
 - The upstream program was tested with a dongle on Windows 11 only.
 

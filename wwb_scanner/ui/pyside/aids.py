@@ -1,5 +1,6 @@
 """Own frequencies, threshold and the ranges below it, for the window.
 The rules are in wwb_scanner/coordination.py."""
+import json
 import logging
 import os
 import re
@@ -181,8 +182,12 @@ class ScanAids(QtCore.QObject):
         """The rack the window chooses for: name, tuning ranges, what to scan."""
         model = rack.RACKS[rack.DEFAULT]
         lo, hi = rack.scan_span(model)
+        ranges = rack.scan_ranges(model)
         return dict(name=model['name'], lo=lo, hi=hi, maxUnits=model['max_units'],
-                    groups=[dict(name=g['name'], lo=g['lo'], hi=g['hi']) for g in model['groups']])
+                    groups=[dict(name=g['name'], lo=g['lo'], hi=g['hi']) for g in model['groups']],
+                    # what the scan covers: the format of Bands (scanRanges), '' for one range
+                    ranges=json.dumps([[a, b] for a, b in ranges]) if len(ranges) > 1 else '',
+                    scanLo=min(a for a, _ in ranges), scanHi=max(b for _, b in ranges))
 
     @Slot('QVariant', result='QVariant')
     def rackThreshold(self, spectrum):

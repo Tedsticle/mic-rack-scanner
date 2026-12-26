@@ -712,9 +712,9 @@ ApplicationWindow {
         spectrumGraph: chartWrapper.activeSpectrum
         scanRunning: scanControls.scanRunning
         uiLanguage: language.code
-        // one range, as typed into the fields: the ranges left from Bands are cleared
-        onScanRequested: function(lo, hi) {
-            scanConfig.scanRanges = '';
+        // as Bands does it: the ranges of the rack replace the ones left from Bands
+        onScanRequested: function(ranges, lo, hi) {
+            scanConfig.scanRanges = ranges;
             scanConfig.startFreq = lo;
             scanConfig.endFreq = hi;
             Qt.callLater(scanControls.pressStart);

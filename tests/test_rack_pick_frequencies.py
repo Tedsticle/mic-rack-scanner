@@ -190,3 +190,110 @@ def test_the_result_says_how_much_of_the_tuning_ranges_is_free():
     got = rack.pick(f, y, THRESHOLD, PTAU2, units=1)
     assert got['free_percent'] == 51
     assert 'Free in this scan: 51 % of the tuning ranges' in rack.report(got, PTAU2, units=1).split('\n')
+
+
+# ----- found by an independent review (25.12.2026)
+def one_hole_in_ch1(width):
+    """CH 1 occupied but one hole from 520 MHz, CH 2 open."""
+    f, y = scan()
+    occupy(f, y, 511., 536.5)
+    y[(f >= 520. - 1e-6) & (f <= 520. + width + 1e-6)] = QUIET
+    return f, y
+
+
+def assert_fits(f, y, got):
+    own = [(p['mhz'], '') for p in got['picks'] + got['spares']]
+    assert intermod.check(own, got['spacing'])['total'] == 0, intermod.report(own, got['spacing'])
+    assert all(c['state'] == 'below' for c in coordination.check_frequencies(f, y, THRESHOLD, own))
+
+
+def test_a_hole_that_holds_the_channel_only_at_its_edges_is_used_to_its_edges():
+    # 520.100 and 520.450 are 350 kHz apart (the closer spacing): both fit into 0.55 MHz, the middle one alone does not
+    for units, width in ((2, 0.55), (3, 1.10), (3, 1.20), (4, 1.80)):
+        f, y = one_hole_in_ch1(width)
+        got = rack.pick(f, y, THRESHOLD, PTAU2, units=units)
+        assert got['missing'] == [], (units, width, got['missing'], got['picks'])
+        assert len(got['picks']) == 2 * units and got['tight']
+        assert_fits(f, y, got)
+
+
+def test_a_tight_scan_does_not_keep_the_window_waiting():
+    import time
+    f, y = one_hole_in_ch1(1.5)
+    start = time.process_time()
+    got = rack.pick(f, y, THRESHOLD, PTAU2, units=4)
+    assert time.process_time() - start < 1.5
+    assert_fits(f, y, got)
+
+
+def test_a_second_loud_row_of_the_same_frequency_keeps_its_channel_occupied():
+    # a file with two rows for 520.100 MHz: the range of the quiet row is not free
+    f, y = scan()
+    only_free(f, y, [520., 545.])
+    i = int(np.flatnonzero(np.abs(f - 520.1) < 1e-6)[0])
+    f2, y2 = np.insert(f, i + 1, f[i]), np.insert(y, i + 1, -40.)
+    got = rack.pick(f2, y2, THRESHOLD, PTAU2, units=1)
+    assert mhz(got) == [545.] and got['missing'] == [('CH 1', 1)], got
+
+
+def test_a_small_hole_is_enough_to_see_the_floor():
+    f, y = scan()
+    occupy(f, y, 510., 564.)
+    y[(f >= 526.) & (f <= 526.5)] = QUIET           # 0.5 MHz: less than a fiftieth of the scan
+    assert rack.threshold(f, y) == -90.
+
+
+def test_a_band_full_of_tv_is_judged_by_the_quiet_reference_range_and_gives_nothing():
+    # 511-563 is one wall of TV; 608-614 MHz (radio astronomy in the USA: no TV) shows the floor
+    lo, hi = PTAU2['floor_reference']
+    assert rack.scan_ranges(PTAU2) == [(511., 563.), (608., 614.)]
+    fa, ya = scan(511., 563.)
+    ya[:] = LOUD
+    fb, yb = scan(lo, hi)
+    f, y = np.r_[fa, fb], np.r_[ya, yb]
+    assert rack.threshold(fa, ya) == -50.           # without the reference the wall is taken as the floor
+    threshold = rack.threshold(f, y)
+    assert threshold == -90.
+    got = rack.pick(f, y, threshold, PTAU2, units=2)
+    assert got['picks'] == [] and got['spares'] == [] and got['free_percent'] == 0
+    assert got['missing'] == [('CH 1', 2), ('CH 2', 2)]
+
+
+def test_a_scan_without_a_threshold_gives_nothing():
+    f, y = scan()
+    y[:] = -140.
+    got = rack.pick(f, y, rack.threshold(f, y), PTAU2, units=2)
+    assert got['picks'] == [] and got['missing'] == [('CH 1', 2), ('CH 2', 2)]
+
+
+def test_the_fast_check_of_many_candidates_agrees_with_the_check_of_one_set():
+    # rack._fits (numpy, used by the search) against rack.conflict (plain loops, the last word of pick())
+    rng = np.random.RandomState(7)
+    grid = np.arange(512000, 562001, 25, dtype=np.int64) * 1000
+    every = dict((k, 1000 * v) for k, v in dict(ch_ch=350, imd_2t3o=200, imd_2t5o=150, imd_2t7o=100,
+                                                imd_2t9o=75, imd_3t3o=100).items())
+    widths = [dict((k, 1000 * int(s[k])) for k in intermod.KEYS)
+              for s in (rack.WIDE_SPACING, intermod.DEFAULT_SPACING)] + [every]
+    compared = 0
+    for n in range(60):
+        width = widths[n % 3]
+        chosen = []
+        for hz in rng.permutation(grid)[:400]:
+            if len(chosen) < 2 + n % 7 and not rack.conflict(chosen + [int(hz)], width):
+                chosen.append(int(hz))
+        near = [int(c + d) for c in chosen for d in (-400000, -350000, -200000, -100000, -25000, 0, 25000, 250000)]
+        cand = np.array(sorted(set(near) | set(int(h) for h in rng.permutation(grid)[:150])), dtype=np.int64)
+        want = np.array([not rack.conflict(chosen + [int(c)], width) for c in cand])
+        got = rack._fits(cand, chosen, width)
+        assert (got == want).all(), (chosen, cand[got != want][:5], width)
+        compared += cand.size
+    assert compared > 9000
+
+
+def test_packing_one_narrow_channel_leaves_the_open_channel_its_best_places():
+    f, y = one_hole_in_ch1(1.8)
+    got = rack.pick(f, y, THRESHOLD, PTAU2, units=4)
+    assert got['missing'] == []
+    ch2 = [p['mhz'] for p in got['picks'] if p['group'] == 'CH 2']
+    assert min(ch2) >= 538.5, ch2          # 1 MHz and more from the occupied 536.5 and from the end of the range
+    assert_fits(f, y, got)

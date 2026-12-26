@@ -14,7 +14,7 @@ AppDialog {
     property var spectrumGraph          // the scan chosen on the graph
     property bool scanRunning: false
     property string uiLanguage: ''
-    property var info: aids ? aids.rackInfo() : ({name: '', lo: 0, hi: 0, maxUnits: 4, groups: []})
+    property var info: aids ? aids.rackInfo() : ({name: '', lo: 0, hi: 0, maxUnits: 4, groups: [], ranges: '', scanLo: 0, scanHi: 0})
     property var rows: []               // [{who, group, mhz, spare}]
     property string reportText: ''      // the whole result: what Copy takes
     property string notesText: ''       // the result without the frequencies of the list
@@ -24,7 +24,7 @@ AppDialog {
     property bool chosen: false         // a result is shown: it follows the threshold, the receivers and the language
     property bool busy: false
     property var scan: spectrumGraph ? spectrumGraph.spectrum : null
-    signal scanRequested(real lo, real hi)
+    signal scanRequested(string ranges, real lo, real hi)     // ranges: as Bands writes them, '' for one
 
     title: qsTr("Scan my rack")
     modal: false
@@ -54,7 +54,7 @@ AppDialog {
         clear();
         note = '';
         waiting = true;
-        scanRequested(info.lo, info.hi);
+        scanRequested(info.ranges, info.scanLo, info.scanHi);
         startCheck.restart();
     }
     function pickFromGraph() {

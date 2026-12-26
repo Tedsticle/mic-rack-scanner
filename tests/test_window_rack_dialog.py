@@ -109,8 +109,10 @@ js('device_config.refreshDevices()'); pump(0.5)
 js('scanConfig.scanRanges = "[[470, 480], [600, 610]]"')        # ranges left from Bands
 js('rackDialog.open()'); pump(0.3)
 js('rackDialog.startScan()'); pump(0.5)
-assert js('scanConfig.startFreq') == 511 and js('scanConfig.endFreq') == 563 and js('scanConfig.scanRanges') == '', \
-    (js('scanConfig.startFreq'), js('scanConfig.endFreq'), js('scanConfig.scanRanges'))
+# the tuning ranges and the quiet reference range, not what was left from Bands
+assert json.loads(js('scanConfig.scanRanges')) == [[511, 563], [608, 614]], js('scanConfig.scanRanges')
+assert js('scanConfig.startFreq') == 511 and js('scanConfig.endFreq') == 614, \
+    (js('scanConfig.startFreq'), js('scanConfig.endFreq'))
 assert js('scanControls.scanRunning'), 'the button starts the scan itself'
 assert js('rackDialog.rows.length') == 0
 end = time.time() + 240
